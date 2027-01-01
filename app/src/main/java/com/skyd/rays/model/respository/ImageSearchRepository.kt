@@ -2,7 +2,6 @@ package com.skyd.rays.model.respository
 
 import android.graphics.Bitmap
 import android.net.Uri
-import android.util.Log
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
@@ -31,28 +30,15 @@ class ImageSearchRepository(
     private val stickerDao: StickerDao,
     private val boxStore: BoxStore,
 ) : BaseRepository() {
-    private var imageEmbedder: ImageEmbedder? = null
-
-    init {
-        setupImageEmbedder()
-    }
-
-    private fun setupImageEmbedder() {
-        val baseOptionsBuilder = BaseOptions.builder()
-        baseOptionsBuilder.setDelegate(Delegate.CPU)
-        baseOptionsBuilder.setModelAssetPath("mobilenet_v3_small.tflite")
-        try {
-            val baseOptions = baseOptionsBuilder.build()
-            val optionsBuilder = ImageEmbedder.ImageEmbedderOptions.builder()
-                .setBaseOptions(baseOptions)
-            val options = optionsBuilder.build()
-            imageEmbedder = ImageEmbedder.createFromOptions(appContext, options)
-        } catch (e: IllegalStateException) {
-            Log.e(TAG, "Image embedder failed to load model with error: " + e.message)
-        } catch (e: RuntimeException) {
-            // This occurs if the model being used does not support GPU
-            Log.e(TAG, "Image embedder failed to load model with error: " + e.message)
-        }
+    private val imageEmbedder by lazy {
+        val baseOptions = BaseOptions.builder()
+            .setDelegate(Delegate.CPU)
+            .setModelAssetPath("mobilenet_v3_small.tflite")
+            .build()
+        val options = ImageEmbedder.ImageEmbedderOptions.builder()
+            .setBaseOptions(baseOptions)
+            .build()
+        ImageEmbedder.createFromOptions(appContext, options)
     }
 
     private val nearestNeighborsResultFlow = MutableStateFlow<Map<String, Double>>(emptyMap())
@@ -87,7 +73,7 @@ class ImageSearchRepository(
     ): MutableMap<String, Double> {
         val result = mutableMapOf<String, Double>()
         preprocessingEmbedding()
-        imageEmbedder?.let { imageEmbedder ->
+        imageEmbedder.let { imageEmbedder ->
             val baseMpImage = BitmapImageBuilder(base).build()
             val baseEmbedding = imageEmbedder.embed(baseMpImage).embeddingResult()
                 .embeddings()[0].floatEmbedding()
@@ -101,7 +87,7 @@ class ImageSearchRepository(
         return result
     }
 
-    suspend fun preprocessingEmbedding() = imageEmbedder?.let { imageEmbedder ->
+    suspend fun preprocessingEmbedding() = imageEmbedder.let { imageEmbedder ->
         val allStickers = stickerDao.getAllStickerUuidList()
         val stickerEmbeddingBox = boxStore.boxFor(StickerEmbedding::class)
         val cachedEmbeddings = stickerEmbeddingBox.query()
@@ -125,9 +111,5 @@ class ImageSearchRepository(
                 )
             }
         )
-    }
-
-    companion object {
-        const val TAG = "ImageSearchRepository"
     }
 }
